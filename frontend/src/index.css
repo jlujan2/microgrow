@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+  /* Base */
+  --background: 0 0% 100%;
+  --foreground: 222 47% 11%;
+
+  /* Card / surfaces */
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+
+  /* Primary = Grow green 🌱 */
+  --primary: 142 72% 32%;
+  --primary-foreground: 144 70% 96%;
+
+  /* Secondary = soft green-gray */
+  --secondary: 144 30% 92%;
+  --secondary-foreground: 142 72% 22%;
+
+  /* Muted */
+  --muted: 144 30% 95%;
+  --muted-foreground: 144 10% 40%;
+
+  /* Accent */
+  --accent: 142 40% 90%;
+  --accent-foreground: 142 72% 22%;
+
+  /* Destructive */
+  --destructive: 0 72% 50%;
+  --destructive-foreground: 0 0% 98%;
+
+  /* Borders & inputs */
+  --border: 144 20% 88%;
+  --input: 144 20% 88%;
+  --ring: 142 72% 32%;
+
+  --radius: 0.75rem;
+  }
+
+  .dark {
+  --background: 144 10% 8%;
+  --foreground: 144 20% 96%;
+
+  --card: 144 10% 10%;
+  --card-foreground: 144 20% 96%;
+
+  --primary: 142 70% 45%;
+  --primary-foreground: 144 10% 10%;
+
+  --secondary: 144 12% 18%;
+  --secondary-foreground: 144 20% 96%;
+
+  --muted: 144 12% 18%;
+  --muted-foreground: 144 10% 60%;
+
+  --accent: 144 12% 20%;
+  --accent-foreground: 144 20% 96%;
+
+  --destructive: 0 62% 30%;
+  --destructive-foreground: 0 0% 98%;
+
+  --border: 144 12% 20%;
+  --input: 144 12% 20%;
+  --ring: 142 70% 45%;
+}
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
