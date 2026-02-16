@@ -46,6 +46,27 @@ const STATUSES = [
   "harvested",
 ];
 
+const STAGE_ORDER = [
+  "planned",
+  "soaking",
+  "blackout",
+  "germinating",
+  "growing",
+  "ready",
+  "harvested",
+] as const;
+
+const STAGE_LABEL: Record<string, string> = {
+  planned: "Planned",
+  soaking: "Soak",
+  blackout: "Blackout",
+  germinating: "Germ",
+  growing: "Grow",
+  ready: "Ready",
+  harvested: "Done",
+};
+
+
 function StageIcon({ status }: { status: string }) {
   const base = "h-4 w-4 text-primary";
 
@@ -141,9 +162,232 @@ function statusAccentClasses(status) {
 function sectionTitle(label, count) {
   return `${label} (${count})`;
 }
+function StageTimeline({
+  status,
+  onChange,
+}: {
+  status: string;
+  onChange: (nextStatus: string) => void;
+}) {
+  const idx = STAGE_ORDER.indexOf(status as any);
+  const currentIndex = idx === -1 ? 0 : idx;
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-center">
+        {STAGE_ORDER.map((s, i) => {
+          const done = i < currentIndex;
+          const current = i === currentIndex;
+          const upcoming = i > currentIndex;
+
+          return (
+            <div key={s} className="flex flex-1 items-center">
+              {/* Dot + label */}
+              <button
+                type="button"
+                onClick={() => onChange(s)}
+                className={[
+                  "group flex flex-col items-center",
+                  "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  "ring-offset-background rounded-md",
+                ].join(" ")}
+                title={`Set stage: ${STAGE_LABEL[s]}`}
+              >
+                <div
+                  className={[
+                    "h-3 w-3 rounded-full border transition-transform",
+                    "group-hover:scale-110",
+                    done && "bg-primary border-primary",
+                    current &&
+                    "bg-primary border-primary ring-4 ring-primary/20 motion-safe:animate-pulse",
+                    upcoming && "bg-background border-muted-foreground/30",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                />
+
+                <div
+                  className={[
+                    "mt-1 text-[10px] leading-none transition-colors",
+                    done && "text-muted-foreground",
+                    current && "text-foreground font-semibold",
+                    upcoming && "text-muted-foreground/70 group-hover:text-muted-foreground",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  {STAGE_LABEL[s]}
+                </div>
+              </button>
+
+              {/* Connector line (not after last) */}
+              {i !== STAGE_ORDER.length - 1 && (
+                <div
+                  className={[
+                    "mx-2 h-[2px] flex-1 rounded-full",
+                    done || current ? "bg-primary/70" : "bg-muted",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-2 text-[11px] text-muted-foreground">
+        Tip: click a stage dot to update the grow.
+      </div>
+    </div>
+  );
+}
+
+function startOfWeekISO(dateISO: string) {
+  const d = new Date(dateISO + "T00:00:00");
+  const day = d.getDay(); // 0=Sun .. 6=Sat
+  const diff = (day + 6) % 7; // make Monday start
+  d.setDate(d.getDate() - diff);
+  return d.toISOString().slice(0, 10);
+}
+
+function addDaysISO(dateISO: string, days: number) {
+  return addDays(dateISO, days); // uses your existing addDays helper
+}
+
+function formatDayLabel(dateISO: string) {
+  const d = new Date(dateISO + "T00:00:00");
+  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
+function WeeklyCalendar({ grows }: { grows: any[] }) {
+  const today = todayISO();
+  const weekStart = startOfWeekISO(today);
+
+  const days = Array.from({ length: 7 }, (_, i) => addDaysISO(weekStart, i));
+
+  function isBefore(aISO: string, bISO: string) {
+    return aISO < bISO; // ISO YYYY-MM-DD string compare works
+  }
+  const itemsByDay: Record<string, { type: "start" | "harvest"; grow: any }[]> = {};
+  for (const day of days) itemsByDay[day] = [];
+
+  for (const g of grows) {
+    // Planned start
+    if (g.planned_start_date && itemsByDay[g.planned_start_date]) {
+      itemsByDay[g.planned_start_date].push({ type: "start", grow: g });
+    }
+
+    // Expected harvest
+    if (g.expected_harvest_date) {
+      const overdue =
+        g.status !== "harvested" && isBefore(g.expected_harvest_date, today);
+
+      // If overdue, show it on TODAY (not the old date)
+      const key = overdue ? today : g.expected_harvest_date;
+
+      if (itemsByDay[key]) {
+        itemsByDay[key].push({
+          type: overdue ? "overdue" : "harvest",
+          grow: g,
+        } as any);
+      }
+    }
+  }
+
+
+  return (
+    <Card className="rounded-2xl">
+      <CardHeader>
+        <CardTitle className="text-lg">This week</CardTitle>
+        <CardDescription>
+          Planned starts and expected harvests for the current week.
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
+          {days.map((day) => {
+            const isToday = day === today;
+            const items = (itemsByDay[day] ?? []).slice().sort((a, b) => {
+              const rank = (t: any) => (t.type === "overdue" ? 0 : t.type === "harvest" ? 1 : 2);
+              return rank(a) - rank(b);
+            });
+
+            return (
+              <div
+                key={day}
+                className={[
+                  "rounded-2xl border p-3",
+                  isToday ? "border-primary/40 bg-primary/5" : "bg-card",
+                ].join(" ")}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-semibold">{formatDayLabel(day)}</div>
+                  {isToday && <Badge className="rounded-xl">Today</Badge>}
+                </div>
+
+                <div className="mt-2 space-y-2">
+                  {items.length === 0 ? (
+                    <div className="text-xs text-muted-foreground">No events</div>
+                  ) : (
+                    items.map((it, idx) => (
+                      <div
+                        className={[
+                          "rounded-xl border p-2",
+                          it.type === "overdue"
+                            ? "border-destructive/30 bg-destructive/10"
+                            : "bg-background/50",
+                        ].join(" ")}
+                      >
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="truncate text-xs font-medium">
+                            {it.grow.crop_name}
+                          </div>
+                          <Badge
+                            variant={
+                              it.type === "overdue"
+                                ? "destructive"
+                                : it.type === "harvest"
+                                  ? "default"
+                                  : "secondary"
+                            }
+                            className="rounded-xl"
+                          >
+                            {it.type === "overdue"
+                              ? "Overdue"
+                              : it.type === "harvest"
+                                ? "Harvest"
+                                : "Start"}
+                          </Badge>
+
+                        </div>
+                        <div className="mt-1 text-[11px] text-muted-foreground truncate">
+                          {it.grow.location}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 text-xs text-muted-foreground">
+          Tip: this view updates automatically as you change stages and dates.
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+
 
 export default function GrowTracker() {
   const [crops] = useState(() => getCropTypes());
+
   const cropMap = useMemo(
     () => Object.fromEntries(crops.map((c) => [c.id, c])),
     [crops]
@@ -289,21 +533,19 @@ export default function GrowTracker() {
 
     return (
       <Card className={`group rounded-2xl ${statusAccentClasses(g.status)}`}>
-        {g.image_url && (
-          <div className="overflow-hidden rounded-t-2xl border-b">
-            <img
-              src={g.image_url}
-              alt={g.crop_name}
-              className="h-20 w-full object-cover"
-              loading="lazy"
-            />
-          </div>
-        )}
 
         <CardHeader className="pb-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
+                {g.image_url && (
+                  <img
+                    src={g.image_url}
+                    alt=""
+                    className="h-8 w-8 rounded-xl border object-cover"
+                    loading="lazy"
+                  />
+                )}
                 <span className="truncate">{g.crop_name}</span>
                 <Badge variant={statusBadgeVariant(g.status)} className="capitalize">
                   {g.status}
@@ -358,6 +600,16 @@ export default function GrowTracker() {
               <Progress value={progressValue} />
             </div>
           )}
+
+          {g.status !== "planned" && <StageTimeline
+            status={g.status}
+            onChange={(next) => {
+              if (next === "harvested") {
+                if (!confirm(`Mark "${g.crop_name}" as harvested?`)) return;
+              }
+              setStatus(g, next);
+            }}
+          />}
 
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-xs text-muted-foreground">
@@ -434,6 +686,7 @@ export default function GrowTracker() {
           </CardContent>
         </Card>
       )}
+      <WeeklyCalendar grows={grows} />
 
       {/* New grow */}
       <Card className="rounded-2xl">
